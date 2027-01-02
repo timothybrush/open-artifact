@@ -15,8 +15,8 @@
 需要支持插件的 Hermes Agent、Git、Python 3.9 及以上、Node.js 22.18 及以上。[预构建的插件仓库](https://github.com/openartifactsai/open-artifacts-hermes)自带 Open Artifacts 运行时（`skills/open-artifacts/`），插件用 PATH 上的 `node` 运行它，不用再装别的。没有自带运行时的文件夹（比如源码检出里的这一个）会运行 PATH 上的 `open-artifacts` 命令（`npm install -g @openartifactsai/cli`）。设置了 `OPEN_ARTIFACTS_CLI` 时以它为准。
 
 ```bash
-# 1. 插件：把预构建仓库克隆为 ~/.hermes/plugins/open-artifacts
-git clone --depth 1 https://github.com/openartifactsai/open-artifacts-hermes ~/.hermes/plugins/open-artifacts
+# 1. 插件：从预构建仓库安装，Hermes 先扫描，再问你要不要装
+hermes plugins install openartifactsai/open-artifacts-hermes
 hermes plugins enable open-artifacts
 
 # 2. 允许它在 gateway 会话里发起新一轮（页面上的评论要用到）
@@ -26,11 +26,11 @@ hermes config set plugins.entries.open-artifacts.allow_gateway_injection true
 node ~/.hermes/plugins/open-artifacts/skills/open-artifacts/scripts/open-artifacts.mjs skill install --command open-artifacts --dir ~/.hermes/skills --harness hermes --form entry
 ```
 
-请用克隆，不要运行 `hermes plugins install openartifactsai/open-artifacts-hermes`：这条命令的安全扫描会把运行时里压缩过的文件判为混淆代码，拦下安装（Hermes Agent 0.23.4）。
+Hermes 的安全扫描会给出 *caution*（需要确认）和一长串列表，你同意之后才安装。列表里大部分是泰卢固语、卡纳达语和马拉雅拉姆语正常书写要用的零宽字符，其余是压缩过的页面代码和体积提示。没有终端可以回答时，用 `--force` 表示同意。0.43.7 及以前的版本会被判为 *dangerous*，Hermes 不允许任何人放行，请装更新的版本。
 
 没有 Git 时，从 [GitHub Releases](https://github.com/openartifactsai/open-artifacts/releases) 下载 `open-artifacts-hermes.zip`，解压到一个长期保留的位置，改为链接其中的 `hermes/` 文件夹（`ln -s /path/to/open-artifacts-hermes/hermes ~/.hermes/plugins/open-artifacts`）。从源码检出安装时，链接 `plugins/hermes`，第 3 步用同样的参数运行 `open-artifacts skill install …`。
 
-`open-artifacts agents guide hermes` 打印的就是 `agents install` 运行的步骤，在第 1 步不同：它链接的是这个 Open Artifacts 自带的插件文件夹，而不是克隆仓库，所以离线也能用，插件版本与这个 Open Artifacts 一致。`open-artifacts agents prepare hermes`（Desktop：**准备文件夹**）会把这个文件夹组装到 `<主目录>/agent-plugins/hermes/`（不下载任何东西），步骤再把它链接为 `~/.hermes/plugins/open-artifacts`、启用插件、设置 `allow_gateway_injection`，并从链接的文件夹运行第 3 步。两种做法选一种，不要混用。
+`open-artifacts agents guide hermes` 打印的就是 `agents install` 运行的步骤，在第 1 步不同：它链接的是这个 Open Artifacts 自带的插件文件夹，而不是从仓库安装，所以离线也能用，插件版本与这个 Open Artifacts 一致。`open-artifacts agents prepare hermes`（Desktop：**准备文件夹**）会把这个文件夹组装到 `<主目录>/agent-plugins/hermes/`（不下载任何东西），步骤再把它链接为 `~/.hermes/plugins/open-artifacts`、启用插件、设置 `allow_gateway_injection`，并从链接的文件夹运行第 3 步。两种做法选一种，不要混用。
 
 正在运行的 gateway 在插件启用时就会加载它；启用前已经开着的会话，从下一个会话起才看到这些工具。不做第 2 步，工具照样能用，评论会等到会话的下一轮。
 
@@ -43,20 +43,21 @@ node ~/.hermes/plugins/open-artifacts/skills/open-artifacts/scripts/open-artifac
 如果已经升级，原来的关联仍保存在旧目录中。设置好路径后重启网关即可。
 
 ```bash
-git -C ~/.hermes/plugins/open-artifacts pull
+hermes plugins update open-artifacts
 node ~/.hermes/plugins/open-artifacts/skills/open-artifacts/scripts/open-artifacts.mjs skill install --command open-artifacts --dir ~/.hermes/skills --harness hermes --form entry
 ```
 
-第二行就是再做一遍第 3 步，让 skill 跟上新版本。然后重启 gateway，或者开一个新会话。链接的是 ZIP 里的文件夹时，把解压目录在原路径换成新版 ZIP 里的，再运行第二行。插件是 `agents install` 装的时，先更新 Open Artifacts，再运行 `open-artifacts agents update hermes`（Desktop：**升级**）：它替换链接指向的文件夹，并重新渲染 skill。用的是 `agents prepare` 为手动步骤准备的文件夹时，先更新 Open Artifacts，再运行一次 `open-artifacts agents prepare hermes`（Desktop：**准备文件夹**），然后运行第二行。
+第一行会扫描新版本，并再问你一次。文件夹是你自己克隆的，就改为运行 `git -C ~/.hermes/plugins/open-artifacts pull`。第二行就是再做一遍第 3 步，让 skill 跟上新版本。然后重启 gateway，或者开一个新会话。链接的是 ZIP 里的文件夹时，把解压目录在原路径换成新版 ZIP 里的，再运行第二行。插件是 `agents install` 装的时，先更新 Open Artifacts，再运行 `open-artifacts agents update hermes`（Desktop：**升级**）：它替换链接指向的文件夹，并重新渲染 skill。用的是 `agents prepare` 为手动步骤准备的文件夹时，先更新 Open Artifacts，再运行一次 `open-artifacts agents prepare hermes`（Desktop：**准备文件夹**），然后运行第二行。
 
 ## 从 `open-artifact` 换过来
 
-0.22 及以前插件链接在 `~/.hermes/plugins/open-artifact`，skill 是 `/open-artifact`。换之前它照常能用：它启动的运行时会自己更新到最新的 `@openartifactsai/cli`（见[Switching from the `open-artifact` plugin](../README.md#switching-from-the-open-artifact-plugin)）。`open-artifacts agents migrate hermes`（Desktop：**迁移**）会先装上新的，再关掉旧插件，删掉它的链接（或拷在那里的文件夹）和 Open Artifacts 为它渲染的 skill。手动换装：关掉旧插件，删掉它的链接和 skill，再按[安装](#安装)做一遍：
+0.22 及以前插件链接在 `~/.hermes/plugins/open-artifact`，skill 是 `/open-artifact`。换之前它照常能用：它启动的运行时会自己更新到最新的 `@openartifactsai/cli`（见[Switching from the `open-artifact` plugin](../README.md#switching-from-the-open-artifact-plugin)）。`open-artifacts agents migrate hermes`（Desktop：**迁移**）会先装上新的，再关掉旧插件，删掉它的链接（或拷在那里的文件夹）和 Open Artifacts 为它渲染的 skill。手动换装：关掉旧插件，把它的链接和 skill 移出 Hermes 的文件夹，再按[安装](#安装)做一遍。确认新插件正常后，再删掉 `~/open-artifact-old`：
 
 ```bash
 hermes plugins disable open-artifact
-rm ~/.hermes/plugins/open-artifact       # 删的是链接，不是它指向的文件夹
-rm -r ~/.hermes/skills/open-artifact
+mkdir ~/open-artifact-old
+mv ~/.hermes/plugins/open-artifact ~/open-artifact-old/plugin   # 移走的是链接，不是它指向的文件夹
+mv ~/.hermes/skills/open-artifact ~/open-artifact-old/skill
 ```
 
 ## 给 Hermes 带来什么

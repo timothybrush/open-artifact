@@ -101,7 +101,7 @@ Each release also includes `open-artifacts-gemini.zip`. The Gemini connector has
   - `opencode` — validates the OpenCode Desktop plugin in `plugins/opencode/gui/`, including the `./gui-experimental` export (`plugin.toml`, contract 1.22), `init.js` and `locales/{en,zh}.json`. The package ships these files as written.
   - `sea` — the single executable `dist/sea/open-artifacts-<platform>-<arch>` for this platform (`scripts/build-sea.mjs`; `--node <file>` or `OPEN_ARTIFACTS_SEA_NODE` picks the Node to embed, an official build of Node 25.5+). Never part of the full build; needs `npm run build` and `node scripts/build-skill.mjs` first.
 - `node scripts/build-plugins.mjs --only <app>` — builds one plugin (`claude-code`, `codex`, `cursor`, `copilot`, `antigravity`, `grok`, `zcode`, `devin`, `hermes`, `workbuddy`, `kimi`, `minimax`, `trae`, `doubao`, `grok-bot`, `chatgpt`, `gemini`, `orca`). Pass `--no-skill` to reuse an already-built skill. `orca` carries no skill: its worker is bundled to `dist/main.mjs`, and its library page is built for a browser into `dist/page/` (`PAGES` in `scripts/plugin-wrappers.mjs`: `page.js` from `page/boot.ts`, the chunks it imports later, and `page/index.html` as it is); `src/` and `page/` stay out. `doubao` and `grok-bot` carry their light skill and also write `dist/plugins/open-artifacts-<app>.zip`.
-- `node scripts/build-wasm.mjs` — compiles Rust crates under `crates/` and updates committed output under `packages/wasm-*/generated/`.
+- `node scripts/build-wasm.mjs` — compiles Rust crates under `crates/` and updates committed output under `packages/wasm-*/generated/`. A module written as base64 goes through `base64Literal` (`scripts/embedded-base64.mjs`), which breaks a run of it that looks like a provider's key.
 
 After a full build, `sh deploy/docker/stage.sh <empty-directory>` prepares the host files the Dockerfile copies into
 the image. `packages/host/test/docker-stage.test.ts` compares the reference files remote MCP can read there with
@@ -121,7 +121,7 @@ npm test                              # scripts/run-tests.mjs across packages/*,
 npm run test:unit                     # Shared-process pure unit pool only
 npm run test:integration              # Process-isolated stateful, server, Chrome and subprocess tests only
 npm run test:integration -- --shard 1/3  # First of three isolated shards, after npm run build
-npm run test:packaging                # No-browser packaged plugin and runtime lifecycle E2E suites (agents, doubao, grok-bot, minimax, dsh-quit, watch-exit, legacy-runtime, runtime-update)
+npm run test:packaging                # No-browser packaged plugin and runtime lifecycle E2E suites (agents, doubao, grok-bot, minimax, plugin-scan, dsh-quit, watch-exit, legacy-runtime, runtime-update)
 npm run check                         # typecheck + unit/integration tests
 npm run e2e                           # Full E2E suite (requires npm run build first)
 npm run e2e -- --only slides,docs     # Run selected E2E suites (docs brings docs-2/docs-3; design brings design-2/design-3; motion brings motion-2; slides brings slides-2 to slides-8; whiteboard brings whiteboard-2)
@@ -135,6 +135,7 @@ npm run e2e -- --only agents          # `open-artifacts agents`: fake claude/cod
 npm run e2e -- --only doubao          # The Doubao Work plugin's ZIP, unpacked where Doubao puts a skill and run in a task folder: its launcher downloads this build's runtime from a fake npm registry (needs the built skill; no network)
 npm run e2e -- --only opencode        # OpenCode 2 if installed, with GUI discovery and simulated window RPC on 2.6.4+
 npm run e2e -- --only grok-bot        # The Grok Bot plugin's ZIP, and its skill's own command line run by a shell in a home folder: the real npx, this build's runtime on a fake npm registry (needs the built skill; no network; not on Windows)
+npm run e2e -- --only plugin-scan     # The built skill and the Hermes plugin hold nothing Hermes Agent's plugin scan refuses: text shaped like a key, a guide that deletes a home folder (needs the built skill)
 npm run e2e -- --only minimax         # The MiniMax Code plugin the skill carries, copied to ~/.minimax/plugins/open-artifacts and run as MiniMax Code runs it: hooks through the system shell, from a read-only copy of the plugin, with MiniMax's input and variables, the MCP server once in the home folder with --no-workspace (needs `npm run build` and the built skill; no network)
 npm run e2e -- --only harness-compat  # Agent-app hosts built from examples/harness-node against a real daemon
 npm run e2e -- --only type-packages   # Two daemons in two temporary homes: pack on one, install and open on the other, import back
@@ -324,6 +325,22 @@ The unit tests pass on Windows, and a new test has to as well. What usually brea
   loads hosted code with POSIX path handling on every platform. The standalone room suite is skipped on Windows.
 
 E2E tests copy built `artifact-types/` folders into isolated temporary directories outside the repo and drive them with Node's WebSocket client over Chrome DevTools Protocol (see `e2e/README.md`).
+
+### Checking the Hermes Agent plugin
+
+`hermes plugins install` and `hermes plugins update` scan the plugin first. A *critical* finding refuses it and `--force`
+does not help; a *high* one asks the person. `e2e/plugin-scan.test.mjs` looks for the two kinds of critical finding the
+plugin has had. The whole scan needs Hermes Agent and takes minutes. Run it after a change to what the plugin carries,
+on a folder laid out as the release publishes it:
+
+```bash
+node scripts/build-plugins.mjs --only hermes
+git init -q --bare -b main /tmp/oa-hermes.git
+node scripts/publish-plugin-repo.mjs hermes --remote file:///tmp/oa-hermes.git
+HERMES_HOME=$(mktemp -d) hermes plugins install file:///tmp/oa-hermes.git
+```
+
+The verdict must be `CAUTION`, never `DANGEROUS`. The list names the file and line of each finding.
 
 ### Desktop app
 

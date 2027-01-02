@@ -17,9 +17,9 @@
  * by running it in a terminal (`hermes-grant-model`).
  *
  * A link that leads into the managed folder is `managed`; a link to any other folder is `dev` (never changed); a folder
- * copied there by hand (a clone of the plugin's repository) is `copy`, which an install replaces only with `--replace`.
- * The home is `$HERMES_HOME`, else `~/.hermes`. `config.yaml` is read with `yaml.ts`' line reader: a file it cannot read
- * says nothing about whether the plugin is turned on.
+ * copied there (`hermes plugins install`, a clone of the plugin's repository) is `copy`, which an install replaces only
+ * with `--replace`. The home is `$HERMES_HOME`, else `~/.hermes`. `config.yaml` is read with `yaml.ts`' line reader: a
+ * file it cannot read says nothing about whether the plugin is turned on.
  */
 
 import { readlinkSync, rmSync } from 'node:fs';

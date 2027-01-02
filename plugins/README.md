@@ -447,7 +447,7 @@ command and upgrades it the same way, with nothing downloaded by hand:
 | Cursor | [`open-artifacts-cursor`](https://github.com/openartifactsai/open-artifacts-cursor) | `git clone` into `~/.cursor/plugins/local/open-artifacts` | `git pull` there |
 | Devin | [`open-artifacts-devin`](https://github.com/openartifactsai/open-artifacts-devin) | `devin plugins install openartifactsai/open-artifacts-devin` | `devin plugins update open-artifacts` |
 | ZCode | [`open-artifacts-zcode`](https://github.com/openartifactsai/open-artifacts-zcode) | `git clone`, then add the folder as a plugin marketplace | `git pull` there, then update in the plugin store |
-| Hermes Agent | [`open-artifacts-hermes`](https://github.com/openartifactsai/open-artifacts-hermes) | `git clone` as `~/.hermes/plugins/open-artifacts` | `git pull` there, then [update the skill and check linked accounts](hermes/README.md#upgrade) |
+| Hermes Agent | [`open-artifacts-hermes`](https://github.com/openartifactsai/open-artifacts-hermes) | `hermes plugins install openartifactsai/open-artifacts-hermes` | `hermes plugins update open-artifacts`, then [update the skill and check linked accounts](hermes/README.md#upgrade) |
 | Antigravity | [`open-artifacts-agy`](https://github.com/openartifactsai/open-artifacts-agy) | `agy plugin install https://github.com/openartifactsai/open-artifacts-agy` | the same command |
 | Grok Build | [`open-artifacts-grok`](https://github.com/openartifactsai/open-artifacts-grok) | `grok plugin install openartifactsai/open-artifacts-grok --trust` | `grok plugin update open-artifacts` |
 | WorkBuddy | [`open-artifacts-workbuddy`](https://github.com/openartifactsai/open-artifacts-workbuddy) | in WorkBuddy, add `openartifactsai/open-artifacts-workbuddy` as a plugin marketplace, then install **Open Artifacts** | update the marketplace and the plugin in WorkBuddy |
@@ -456,8 +456,8 @@ command and upgrades it the same way, with nothing downloaded by hand:
 Each release's Publish to npm run commits the build to every one of them and tags it `vX.Y.Z`
 ([Build from source](#build-from-source) says how). Checked with the apps' own command lines against copies of these
 repositories: Claude Code 2.1.337, Codex CLI 0.171 and Copilot CLI 1.0.121 install and upgrade as above; Hermes Agent 0.23.4
-refuses `hermes plugins install` for this plugin (its scan reads the minified runtime as obfuscated code), which is
-why its guide clones. Devin's commands are as its help describes them, and were not run.
+scans the plugin and asks before it installs or upgrades it
+([what it lists](hermes/README.md#install)). Devin's commands are as its help describes them, and were not run.
 
 GitHub Releases provides one `open-artifacts-<app>.zip` per plugin, including the ChatGPT web
 connector. Each ZIP includes its own marketplace catalog where applicable. Each guide has the

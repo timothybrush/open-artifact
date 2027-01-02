@@ -66,11 +66,11 @@ Run **Developer: Reload Window**. A folder copied from the ZIP is not a clone: r
 Up to 0.22 the plugin was named `open-artifact`. It keeps working until you switch: its runtime keeps updating
 itself, to the newest `@openartifactsai/cli` (see [Switching from the `open-artifact` plugin](../README.md#switching-from-the-open-artifact-plugin)).
 To switch, run `open-artifacts agents migrate cursor` (Desktop: **Migrate**), which installs the new folder and
-removes the old one. By hand, delete the old folder, then clone the new one as in [Install](#install) and run
-**Developer: Reload Window**:
+removes the old one. By hand, move the old folder out of Cursor's, clone the new one as in [Install](#install) and run
+**Developer: Reload Window**. Delete `~/open-artifact-old` once the new one works:
 
 ```bash
-rm -rf ~/.cursor/plugins/local/open-artifact
+mv ~/.cursor/plugins/local/open-artifact ~/open-artifact-old
 ```
 
 ## Where artifacts go

@@ -32,8 +32,8 @@ folder without it (this one, in a source checkout) runs the `open-artifacts` com
 (`npm install -g @openartifactsai/cli`). `OPEN_ARTIFACTS_CLI` overrides both.
 
 ```bash
-# 1. The plugin: clone its prebuilt repository as ~/.hermes/plugins/open-artifacts
-git clone --depth 1 https://github.com/openartifactsai/open-artifacts-hermes ~/.hermes/plugins/open-artifacts
+# 1. The plugin, from its prebuilt repository: Hermes scans it, then asks whether to install it
+hermes plugins install openartifactsai/open-artifacts-hermes
 hermes plugins enable open-artifacts
 
 # 2. Let it start turns in gateway sessions (comments from the page do that)
@@ -43,8 +43,10 @@ hermes config set plugins.entries.open-artifacts.allow_gateway_injection true
 node ~/.hermes/plugins/open-artifacts/skills/open-artifacts/scripts/open-artifacts.mjs skill install --command open-artifacts --dir ~/.hermes/skills --harness hermes --form entry
 ```
 
-Clone the repository rather than run `hermes plugins install openartifactsai/open-artifacts-hermes`: that command's
-security scan reads the runtime's minified files as obfuscated code and blocks the install (Hermes Agent 0.23.4).
+Hermes's security scan ends with the verdict *caution* and a long list, and installs nothing until you say yes. Most of
+the list is the zero-width characters that Telugu, Kannada and Malayalam words are written with; the rest is minified
+page code and its size. Without a terminal to answer in, `--force` is the yes. Up to 0.43.7 the verdict was *dangerous*,
+which Hermes lets nobody confirm: install a newer release.
 
 Without Git, download `open-artifacts-hermes.zip` from [GitHub Releases](https://github.com/openartifactsai/open-artifacts/releases),
 extract it to a permanent location and link its `hermes/` folder instead
@@ -52,8 +54,8 @@ extract it to a permanent location and link its `hermes/` folder instead
 `plugins/hermes` and run step 3 as `open-artifacts skill install …` with the same arguments.
 
 The steps `open-artifacts agents guide hermes` prints are what `agents install` runs, and differ in step 1: they link
-the plugin folder that this Open Artifacts carries instead of cloning the repository, so they work offline and give the
-plugin of the same version.
+the plugin folder that this Open Artifacts carries instead of installing it from the repository, so they work offline
+and give the plugin of the same version.
 `open-artifacts agents prepare hermes` (Desktop: **Prepare the Folder**) assembles that folder in
 `<home>/agent-plugins/hermes/` (nothing is downloaded), and the steps link it as `~/.hermes/plugins/open-artifacts`,
 enable the plugin, set `allow_gateway_injection` and run step 3 from the linked folder. Use one of the two ways, not
@@ -76,16 +78,18 @@ Use a [different folder for each account](#multiple-profiles-in-one-gateway).
 If you've already upgraded, the link is still in the old folder. Set the path and restart the gateway.
 
 ```bash
-git -C ~/.hermes/plugins/open-artifacts pull
+hermes plugins update open-artifacts
 node ~/.hermes/plugins/open-artifacts/skills/open-artifacts/scripts/open-artifacts.mjs skill install --command open-artifacts --dir ~/.hermes/skills --harness hermes --form entry
 ```
 
-The second line is step 3 again, so the skill is the new release's. Restart the gateway, or start a new session. For
-a folder linked from the ZIP, replace the extracted folder at the same path with the one from the new ZIP, then run
-that second line. For a plugin `agents install` put there, update Open Artifacts, then run `open-artifacts agents
-update hermes` (Desktop: **Update**): it replaces the folder the link leads to and renders the skill again. For the
-folder `agents prepare` made for the steps by hand, update Open Artifacts, then run `open-artifacts agents prepare
-hermes` again (Desktop: **Prepare the Folder**) and the second line.
+The first line scans the new release and asks again. In a folder you cloned yourself, run
+`git -C ~/.hermes/plugins/open-artifacts pull` instead. The second line is step 3 again, so the skill is the new
+release's.
+Restart the gateway, or start a new session. For a folder linked from the ZIP, replace the extracted folder at the same
+path with the one from the new ZIP, then run that second line. For a plugin `agents install` put there, update Open
+Artifacts, then run `open-artifacts agents update hermes` (Desktop: **Update**): it replaces the folder the link leads
+to and renders the skill again. For the folder `agents prepare` made for the steps by hand, update Open Artifacts, then
+run `open-artifacts agents prepare hermes` again (Desktop: **Prepare the Folder**) and the second line.
 
 ## Switching from `open-artifact`
 
@@ -93,13 +97,14 @@ Up to 0.22 the plugin was linked as `~/.hermes/plugins/open-artifact`, with the 
 working until you switch: the runtime it starts keeps updating itself, to the newest `@openartifactsai/cli` (see
 [Switching from the `open-artifact` plugin](../README.md#switching-from-the-open-artifact-plugin)). `open-artifacts agents
 migrate hermes` (Desktop: **Migrate**) installs the new one, then turns the old one off and removes its link (or the
-folder copied there) and the skill Open Artifacts rendered for it. By hand: turn the old one off, remove its link and its
-skill, then follow [Install](#install):
+folder copied there) and the skill Open Artifacts rendered for it. By hand: turn the old one off, move its link and its
+skill out of Hermes's folders, then follow [Install](#install). Delete `~/open-artifact-old` once the new one works:
 
 ```bash
 hermes plugins disable open-artifact
-rm ~/.hermes/plugins/open-artifact       # the link, not the folder it points at
-rm -r ~/.hermes/skills/open-artifact
+mkdir ~/open-artifact-old
+mv ~/.hermes/plugins/open-artifact ~/open-artifact-old/plugin   # the link moves, not the folder it points at
+mv ~/.hermes/skills/open-artifact ~/open-artifact-old/skill
 ```
 
 ## What it gives Hermes

@@ -114,7 +114,7 @@ Orca は、プラグインに何を許可するかを一度だけ確認します
 | [Pi](plugins/pi/README.md) | `pi install npm:pi-open-artifacts` を実行してから、Pi の新しいセッションを始めます。 |
 | [OMP](plugins/omp/README.md) | `omp plugin install npm:omp-open-artifacts` を実行してから、OMP の新しいセッションを始めます。 |
 | [OpenCode](plugins/opencode/README.md)（OpenCode 2） | `opencode plugin add opencode-open-artifacts` を実行してから、新しいセッションを始めます。 |
-| [Hermes Agent](plugins/hermes/README.md) | `https://github.com/openartifactsai/open-artifacts-hermes` を `~/.hermes/plugins/open-artifacts` としてクローンし、`hermes plugins enable open-artifacts` を実行してから、`hermes config set plugins.entries.open-artifacts.allow_gateway_injection true` でターンの開始を許可します。 |
+| [Hermes Agent](plugins/hermes/README.md) | `hermes plugins install openartifactsai/open-artifacts-hermes`（Hermes がプラグインをスキャンし、確認を求めます）と `hermes plugins enable open-artifacts` を実行してから、`hermes config set plugins.entries.open-artifacts.allow_gateway_injection true` でターンの開始を許可します。 |
 
 アップグレードするには、リンク先のガイドにあるアプリごとの更新コマンド（`claude plugin update`、`codex plugin marketplace upgrade`、
 `copilot plugin update`、`devin plugins update`、クローンしたフォルダーでは `git pull`）を実行してください。これらのリポジトリーはリリースのたびに更新されます。

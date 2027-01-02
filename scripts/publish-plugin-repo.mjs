@@ -11,7 +11,7 @@
  *   cursor       openartifactsai/open-artifacts-cursor       git clone … ~/.cursor/plugins/local/open-artifacts
  *   devin        openartifactsai/open-artifacts-devin        devin plugins install openartifactsai/open-artifacts-devin
  *   zcode        openartifactsai/open-artifacts-zcode        git clone …, added in ZCode as a plugin marketplace
- *   hermes       openartifactsai/open-artifacts-hermes       git clone … ~/.hermes/plugins/open-artifacts
+ *   hermes       openartifactsai/open-artifacts-hermes       hermes plugins install openartifactsai/open-artifacts-hermes
  *   workbuddy    openartifactsai/open-artifacts-workbuddy    added in WorkBuddy as a plugin marketplace (owner/repo)
  *
  * The repository's root is the plugin folder, the skill and its vendored daemon included (in `skills/open-artifacts/`;

@@ -1243,6 +1243,13 @@ line has them). `lib/fake-agent-bin.mjs` runs it as a program and appends its ar
 - (g) Run from the skill's own folder (`OPEN_ARTIFACTS_PLUGIN_DIR`, which the launcher sets), the artifact does not go in the skill folder.
 - Choosing a runtime (the version floor, protocols, registered or shared, the pin), the registries (Open Artifacts' own, npm's configuration with Doubao's global npmrc, then npmjs), the fallback when a registry lacks the version or answers 404, a sha512 that does not match, two downloads at once, the machine policy, the environment the runtime gets (harness `doubao`, the skill folder, never Doubao's credentials) and the exit code are unit tests in `plugins/doubao/test/launch.test.ts`; the profile, the SKILL.md and each rule of the ZIP check in `packages/daemon/test/doubao-package.test.ts`.
 
+**What a plugin scan would refuse** (`plugin-scan.test.mjs`, no browser; skipped, and says why, before `npm run build` and `node scripts/build-skill.mjs`)
+
+- Reads the text files of the built skill, which every plugin carries, and of `plugins/hermes/`. Hermes Agent refuses a plugin with either kind of finding below, and `--force` does not change that; both were false alarms that kept people from installing ours.
+- (a) No file holds text shaped like a provider's key (an AWS access key ID came about by chance in a WebAssembly module written as base64).
+- (b) No guide has a command that deletes a folder under the home folder.
+- How base64 is broken at such a run, and that it decodes to the same bytes, is a unit test in `scripts/embedded-base64.test.mjs`. Hermes's own scan is run by hand: [Checking the Hermes Agent plugin](../docs/references/build-test-release.md#checking-the-hermes-agent-plugin).
+
 **The Grok Bot plugin** (`grok-bot.test.mjs`, no browser; skipped, and says why, on Windows or before `npm run build` and `node scripts/build-skill.mjs`)
 
 - The plugin the skill build writes (`skills/open-artifacts/vendor/agent-plugins/grok-bot/`, the same files as `dist/plugins/grok-bot/`), zipped with `writeGrokBotZip` as `node scripts/build-plugins.mjs` zips it, and the command line its SKILL.md gives, run by `/bin/sh` in a throwaway home folder (a path with a space) with `SAND_LOCAL_EXEC_GENERATION`, `CURSOR_AGENT` and `CURSOR_CONVERSATION_ID`, as Grok Bot runs a command on the person's computer. npx is the real one, with its own cache folder; the `@openartifactsai/cli` it gets is this build's, on a fake npm registry on 127.0.0.1 (`lib/npm-registry.mjs`, shared with `doubao.test.mjs`). Grok Bot itself is not run.

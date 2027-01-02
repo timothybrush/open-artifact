@@ -13,7 +13,8 @@
  * Each package gets the wasm-bindgen glue (`<crate>.js` + `.d.ts`) and the
  * optimized module embedded as base64 (`bytes.js`), so it loads
  * synchronously everywhere the TypeScript runs: Node tests, the bundled CLI
- * and the editor pages, with no asset to serve or path to resolve. A crate
+ * and the editor pages, with no asset to serve or path to resolve. A run of it
+ * that looks like a provider's key is broken (`embedded-base64.mjs`). A crate
  * marked `file` is too large to embed: its module is written beside the glue
  * (`<crate>_bg.wasm`), and the page fetches it while Node reads it from disk.
  *
@@ -31,6 +32,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { base64Literal } from './embedded-base64.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -70,7 +72,7 @@ for (const [crate, { pkg, opt, file = false }] of Object.entries(CRATES)) {
     if (file) {
       await writeFile(join(out, `${lib}_bg.wasm`), bytes);
     } else {
-      await writeFile(join(out, 'bytes.js'), `${header}export const WASM_BASE64 = '${bytes.toString('base64')}';\n`);
+      await writeFile(join(out, 'bytes.js'), `${header}export const WASM_BASE64 = ${base64Literal(bytes)};\n`);
       await writeFile(join(out, 'bytes.d.ts'), `${header}/** The optimized module, base64. */\nexport declare const WASM_BASE64: string;\n`);
     }
     console.log(`${crate} → ${pkg}/generated (${(bytes.length / 1024).toFixed(1)} KB wasm) in ${((performance.now() - started) / 1000).toFixed(1)}s`);
