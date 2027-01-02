@@ -504,8 +504,12 @@ it('the agent’s check of a tab lists what it finds, and its edits can take a l
   await page.press('Backspace');
   await shows(`${typos}.querySelector('[data-progress="offline"]')?.textContent.includes('Reconnect to see progress')`, 'offline, the row still says it is checking');
   await shows(`!${typos}.querySelector('[data-progress]') && ${typos}.querySelector('[data-typos-said]')?.textContent === 'This needs a connection.'`, 'it broke off offline, and does not say what it needs', 12000);
+  const face = `document.querySelector('[data-testid="offline-pill"]')?.dataset.face`;
+  await shows(`${face} === 'kept'`, 'the page does not say that it can’t connect');
   await network(false);
   await read(`delete window.navigator.onLine`);
+  // The page finds its server again a moment later. Until then what asks the agent is off in the menus, and a press on it does nothing.
+  await shows(`!['kept', 'unkept', 'reading'].includes(${face})`, 'the page does not find its server again');
   await press(`${list}.querySelector('button[aria-label="Close comments"]')`);
 
   // ---- an edit of a passage
