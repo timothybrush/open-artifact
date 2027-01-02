@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { it } from 'node:test';
-import { defaultConcurrency, FIRST_GUESS, keepTimes, longestFirst, readTimes, runAll } from '../e2e/lib/schedule.mjs';
+import { bothFailed, casePatterns, failedCases, keepFailed, ranCases, readFailed } from '../e2e/lib/failed.mjs';
+import { defaultConcurrency, FIRST_GUESS, keepTimes, longestFirst, oneByOne, readTimes, runAll } from '../e2e/lib/schedule.mjs';
 
 it('the longest suites start first: by the last times, then by the first guess, then by name', () => {
   assert.deepEqual(longestFirst(['b', 'a', 'slides', 'quick'], { quick: 1, slides: 200 }), ['slides', 'a', 'b', 'quick']);
@@ -54,6 +55,61 @@ it('keeps the times beside earlier ones, and reads a broken file as none', () =>
     assert.deepEqual(readTimes(file), { a: 3, b: 4 });
     fs.writeFileSync(file, 'not json');
     assert.deepEqual(readTimes(file), {});
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it('several suites are never run one after another; a single one, or two at once, may be', () => {
+  assert.match(oneByOne(1, 19, 12), /^19 suites one after another .*\(12 at once.*--failed --repeat 5$/);
+  assert.equal(oneByOne(1, 1, 12), null);
+  assert.equal(oneByOne(2, 19, 12), null);
+});
+
+const event = (type, name, { nesting = 1, kind = 'test', why, file = '/e2e/a.test.mjs', ...rest } = {}) => ({ type, data: { name, nesting, file, details: { type: kind, ...(why ? { error: { failureType: why } } : {}) }, ...rest } });
+
+it('the cases that failed are taken by name, without the groups around them', () => {
+  const events = [
+    event('test:pass', 'fine'),
+    event('test:fail', 'menu (one)', { why: 'testCodeFailure' }),
+    event('test:fail', 'later', { why: 'testCodeFailure', todo: true }),
+    event('test:fail', 'the group', { nesting: 0, kind: 'suite', why: 'subtestsFailed' }),
+    event('test:pass', 'left out', { skip: true }),
+  ];
+  assert.deepEqual(failedCases(events), ['menu (one)']);
+  assert.deepEqual([...ranCases(events)], ['fine', 'menu (one)', 'later']);
+  assert.deepEqual(failedCases([]), []);
+});
+
+it('a hook or a file that failed is the whole suite', () => {
+  const cancelled = event('test:fail', 'never ran', { why: 'cancelledByParent' });
+  assert.equal(failedCases([cancelled, event('test:fail', 'the group', { nesting: 0, kind: 'suite', why: 'hookFailed' })]), null);
+  assert.equal(failedCases([event('test:fail', '/e2e/a.test.mjs', { nesting: 0, why: 'testCodeFailure' })]), null);
+  assert.equal(bothFailed(['a'], null), null);
+  assert.deepEqual(bothFailed(['a', 'b'], ['b', 'c']), ['a', 'b', 'c']);
+});
+
+it('a pattern takes its case alone, whatever signs the name has', () => {
+  const [pattern] = casePatterns(['Copy as HTML/SVG (1.5×) [new] costs $1?']);
+  assert.ok(pattern.test('Copy as HTML/SVG (1.5×) [new] costs $1?'));
+  assert.ok(!pattern.test('Copy as HTML/SVG (1.5×) [new] costs $1? Twice'));
+  assert.ok(!pattern.test('Copy as HTML/SVG (1x5×) [new] costs $1?'));
+});
+
+it('what failed is kept by suite until that suite passes', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-failed-'));
+  try {
+    const file = path.join(dir, 'deep', 'failed.json');
+    assert.equal(readFailed(file), null);
+    keepFailed(file, 'docs', ['a', 'b']);
+    keepFailed(file, 'design-3', null);
+    keepFailed(file, 'slides', []);
+    assert.deepEqual(readFailed(file), { docs: ['a', 'b'], 'design-3': null });
+    keepFailed(file, 'docs', []);
+    keepFailed(file, 'design-3', ['c']);
+    assert.deepEqual(readFailed(file), { 'design-3': ['c'] });
+    fs.writeFileSync(file, 'not json');
+    assert.equal(readFailed(file), null);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

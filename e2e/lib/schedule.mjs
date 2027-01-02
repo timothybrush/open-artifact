@@ -27,6 +27,14 @@ export const LIMITS = [{ name: 'wrangler', of: /^cloudflare/, most: 4 }];
  */
 export const defaultConcurrency = (cores, bytes = Infinity) => Math.max(2, Math.min(12, Math.floor((cores * 2) / 3), Math.floor(bytes / (3 * 2 ** 30))));
 
+/**
+ * Why `runs` suites are not run with this concurrency, or null. One after another the suites take two and a half hours,
+ * and what is found a suite at a time is mostly found sooner by running the failed cases again.
+ */
+export const oneByOne = (concurrency, runs, fits) => (concurrency === 1 && runs > 1
+  ? `${runs} suites one after another is a needless wait: leave --concurrency out (${fits} at once fit this computer), and run what failed again with --failed --repeat 5`
+  : null);
+
 /** `suites`, the longest first by `seconds` (then by name). */
 export function longestFirst(suites, seconds = {}) {
   const cost = (suite) => seconds[suite] ?? FIRST_GUESS[suite] ?? UNKNOWN;

@@ -38,7 +38,8 @@ npm run test:unit              # Pure shared-process unit pool only
 npm run test:integration       # Process-isolated stateful/server/subprocess pool only
 npm run test:packaging         # No-browser packaged plugin and runtime lifecycle suites (also run in Ubuntu CI)
 npm run check                  # typecheck + unit/integration tests
-npm run e2e                    # Full E2E suite (supports: --only <suite>, --no-browser, --concurrency <n>)
+npm run e2e                    # Full E2E suite, as many suites at once as fit the computer (--only <suite>, --no-browser)
+npm run e2e -- --failed --repeat 5   # Just the cases that failed last time, each five times, side by side
 node scripts/bump-version.mjs <x.y.z>   # Set the one version everywhere it is kept (--check: is it the same everywhere; --list; --dry-run)
 node scripts/build-deltas.mjs  # After build-npm.mjs: what runtime updates download, from the last 5 releases (the release runs it)
 node scripts/desktop-changed.mjs        # Does the next release need a Desktop release? (--json)
@@ -65,6 +66,10 @@ Reproduce a shard with `npm run test:integration -- --shard 1/3` after building.
 the skill and npm packages and runs `test:packaging`. Windows reuses its unit build for Desktop regressions.
 Desktop release still runs the full native suites. Run `npm run e2e` locally.
 Tests must pass on both platforms. See "Tests that also run on Windows" in `docs/references/build-test-release.md`.
+
+Run e2e in parallel, always: leave `--concurrency` out (12 suites at once on an 18-core Mac, 12 to 17 minutes), and say so to
+a subagent you hand it to. After a failure never run whole suites again one by one: `npm run e2e -- --failed --repeat 5`
+tells in about half a minute whether a case fails always or now and then.
 
 ## Git workflow
 
