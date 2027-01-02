@@ -19,7 +19,7 @@
  */
 
 import { OTHER_HARNESS, harnessOf, isLocalWorkspace, ownWakeLine, sessionStatus, workspaceHost, DEFAULT_AGENTS, DEFAULT_WAKE_LINE } from './agents.mjs';
-import { openTab } from './cli.mjs';
+import { mainStates, openTab } from './cli.mjs';
 import { createLibrary } from './library.ts';
 import { ASK } from './wire.ts';
 
@@ -211,7 +211,7 @@ export function createWorker(orca, deps) {
     // A new connection attaches all current entries once it is ready.
     const made = connection(entry.harness).harness;
     if (!made || entry.attaching || entries.get(entry.key) !== entry) return;
-    const status = sessionStatus(entry.state);
+    const status = statusOf(entry);
     const place = orcaOf(entry, values);
     entry.said = JSON.stringify(place);
     entry.attaching = true;
@@ -226,7 +226,7 @@ export function createWorker(orca, deps) {
       await giveBack(made, entry, inbox);
       if (entries.get(entry.key) !== entry) return;
       entry.attached = true;
-      if (status !== sessionStatus(entry.state)) restate(entry);
+      if (status !== statusOf(entry)) restate(entry);
       for (const id of waiting) if (!pending.has(id)) hold(entry, id);
     } catch (error) {
       // Not connected, or it would not: the next read of the list attaches it.
@@ -263,10 +263,12 @@ export function createWorker(orca, deps) {
 
   function restate(entry) {
     const made = connections.get(entry.harness)?.harness;
-    if (made && entry.attached) void made.status(entry.session, sessionStatus(entry.state)).catch(() => undefined);
+    if (made && entry.attached) void made.status(entry.session, statusOf(entry)).catch(() => undefined);
   }
 
   // ---- Orca's agents ----
+
+  const statusOf = (entry) => sessionStatus(entry.state, entry.main);
 
   /** Adds or updates one session; answers its entry. */
   function upsert(fields, seen) {
@@ -274,12 +276,14 @@ export function createWorker(orca, deps) {
     seen?.add(key);
     const entry = entries.get(key);
     if (!entry) {
-      const made = { key, attached: false, attaching: false, said: '', ...fields };
+      const made = { key, attached: false, attaching: false, said: '', main: null, ...fields };
       entries.set(key, made);
       void attach(made);
       return made;
     }
-    const was = entry.state;
+    const was = { state: entry.state, status: statusOf(entry) };
+    // What the event said went with the state before.
+    if (fields.state !== entry.state) Object.assign(entry, { main: null, asked: false });
     Object.assign(entry, fields);
     moved(entry, was);
     void renew(entry);
@@ -288,8 +292,8 @@ export function createWorker(orca, deps) {
 
   /** The entry's state moved from `was`. The daemon hears of every `done`: the agent may have been at a prompt, which is idle too. */
   function moved(entry, was) {
-    if (sessionStatus(was) !== sessionStatus(entry.state) || (entry.state === 'done' && was !== 'done')) restate(entry);
-    if (entry.state !== was) void showStatus();
+    if (was.status !== statusOf(entry) || (entry.state === 'done' && was.state !== 'done')) restate(entry);
+    if (entry.state !== was.state) void showStatus();
   }
 
   function drop(entry) {
@@ -360,6 +364,25 @@ export function createWorker(orca, deps) {
     if (stopped) return;
     for (const entry of [...entries.values()]) if (!seen.has(entry.key) && !failed.has(entry.workspaceId)) drop(entry);
     void showStatus();
+    await askMain();
+  }
+
+  /**
+   * Asks Orca once about the agents the list calls `working` and no event told of yet, as after the plugin or Orca
+   * started: their turn may have ended long ago. From then on the events say it.
+   */
+  async function askMain() {
+    const unsure = [...entries.values()].filter((entry) => entry.state === 'working' && entry.main === null && entry.terminalId && !entry.asked);
+    if (!unsure.length || !deps.runCli) return;
+    for (const entry of unsure) entry.asked = true;
+    const states = await mainStates(deps.runCli);
+    for (const entry of unsure) {
+      // An event came meanwhile, or it is at something else now.
+      if (stopped || entries.get(entry.key) !== entry || entry.state !== 'working' || entry.main !== null) continue;
+      const was = { state: entry.state, status: statusOf(entry) };
+      entry.main = states.get(entry.terminalId) ?? null;
+      moved(entry, was);
+    }
   }
 
   /**
@@ -385,13 +408,25 @@ export function createWorker(orca, deps) {
         if (!(await listWorkspace(row, await settings(), seen))) return;
         for (const entry of [...entries.values()]) if (entry.workspaceId === row.id && !seen.has(entry.key)) drop(entry);
         void showStatus();
+        await askMain();
       }, timing.refreshMs),
     );
   }
 
+  /** Takes an event's state as the entry's. */
+  function take(entry, { state, mainAgent, title }) {
+    const was = { state: entry.state, status: statusOf(entry) };
+    if (typeof state === 'string') {
+      entry.state = state;
+      entry.main = typeof mainAgent?.state === 'string' ? mainAgent.state : null;
+    }
+    if (typeof title === 'string' && title) entry.title = title;
+    moved(entry, was);
+  }
+
   function onAgentStatus(event) {
     if (!event || typeof event !== 'object') return;
-    const { terminalId, paneKey, state } = event;
+    const { terminalId, paneKey } = event;
     if (typeof terminalId === 'string' && typeof paneKey === 'string') paneKeys.set(terminalId, paneKey);
     let entry = null;
     for (const candidate of entries.values()) {
@@ -403,18 +438,20 @@ export function createWorker(orca, deps) {
     // The same session still: take the state as it is. Anything else (a new pane, a new session id in the same
     // terminal) is read from `agents.list`, which also says what kind of agent it is.
     if (entry && (entry.harness === OTHER_HARNESS || !event.sessionId || event.sessionId === entry.session)) {
-      const was = entry.state;
-      if (typeof state === 'string') entry.state = state;
-      if (typeof event.title === 'string' && event.title) entry.title = event.title;
-      moved(entry, was);
+      take(entry, event);
       return;
     }
+    // A chat has no terminal to know it by. Only the event says what the agent itself is at; the list has the rest.
+    const chat = entry || !event.sessionId ? null : [...entries.values()].find((candidate) => !candidate.terminalId && candidate.session === event.sessionId);
+    if (chat) take(chat, event);
     refreshSoon(event.workspaceListId, event.workspaceId);
   }
 
   function onWorkspaceRemoved(event) {
     const ids = new Set([event?.workspaceId, event?.workspaceListId].filter(Boolean));
-    for (const entry of [...entries.values()]) if (ids.has(entry.workspaceId) || (event?.path && entry.workspace === event.path)) drop(entry);
+    // By its folder only when no other workspace has the same one: that one's agents go on.
+    const shared = [...workspaces.values()].some((row) => !ids.has(row.id) && row.path === event?.path) && [...ids].some((id) => workspaces.has(id));
+    for (const entry of [...entries.values()]) if (ids.has(entry.workspaceId) || (!shared && event?.path && entry.workspace === event.path)) drop(entry);
     for (const id of ids) workspaces.delete(id);
     void showStatus();
   }
@@ -650,25 +687,27 @@ export function createWorker(orca, deps) {
     if (typeof viewUrl !== 'string' || !/^https?:\/\//.test(viewUrl)) return { opened: false, reason: 'not-found' };
     if (input?.where === 'system' || !deps.runCli) return { opened: false, viewUrl, reason: deps.runCli ? 'system' : 'no-cli' };
     const owner = artifact.owner?.session ? entries.get(keyOf(artifact.owner.harness, artifact.owner.session)) : null;
-    const workspace = owner?.workspace ?? (await focusedWorkspace())?.path ?? null;
-    return { opened: await openTab(deps.runCli, { url: viewUrl, workspace }), viewUrl };
+    const place = owner ? { id: owner.workspaceId, path: owner.workspace } : await focusedWorkspace();
+    const opened = await openTab(deps.runCli, { url: viewUrl, workspace: place?.path ? place : null });
+    return { opened, viewUrl, ...(opened ? {} : { reason: 'not-opened' }) };
   }
 
   /**
    * Where an artifact opens from the library page: the workspace of the session that made it, else the one it was made
-   * in (the closest folder above it, or above its session's), else the one the person was in. Null when that is none, or
-   * one on another computer, whose browser is not this computer's.
+   * in (the closest folder above it, or above its session's; of several workspaces on that folder the one the person was
+   * in), else the one the person was in. Null when that is none, or one on another computer, whose browser is not this
+   * computer's.
    */
   async function placeOf(artifact) {
     const owner = artifact.owner?.session ? entries.get(keyOf(artifact.owner.harness, artifact.owner.session)) : null;
     if (owner) return { id: owner.workspaceId, path: owner.workspace };
     if (!workspaces.size) await sync();
     const around = [...workspaces.values()].filter((row) => isLocalWorkspace(row) && row.path);
-    for (const folder of [artifact.owner?.workspace, artifact.root]) {
-      const [closest] = around.filter((row) => under(folder, row.path)).sort((a, b) => b.path.length - a.path.length);
-      if (closest) return closest;
-    }
     const focused = await focusedWorkspace();
+    for (const folder of [artifact.owner?.workspace, artifact.root]) {
+      const [closest, ...others] = around.filter((row) => under(folder, row.path)).sort((a, b) => b.path.length - a.path.length);
+      if (closest) return others.find((row) => row.path === closest.path && row.id === focused?.id) ?? closest;
+    }
     return focused?.path && !focused.elsewhere && isLocalWorkspace(focused) ? focused : null;
   }
 
@@ -695,7 +734,7 @@ export function createWorker(orca, deps) {
     if (!deps.runCli) return { opened: false, viewUrl, reason: 'no-cli' };
     const place = await placeOf(artifact);
     if (!place) return { opened: false, viewUrl, reason: 'no-workspace' };
-    if (!(await openTab(deps.runCli, { url: viewUrl, workspace: place.path, exact: !!input?.share }))) return { opened: false, viewUrl, reason: 'not-opened' };
+    if (!(await openTab(deps.runCli, { url: viewUrl, workspace: place, exact: !!input?.share }))) return { opened: false, viewUrl, reason: 'not-opened' };
     try {
       // The tab is open behind the library page: showing its workspace closes the page.
       await call('workspace.open', { workspaceId: place.id });
@@ -713,7 +752,7 @@ export function createWorker(orca, deps) {
     const entry = request?.session ? entries.get(keyOf(name, request.session)) : null;
     const url = request?.viewUrl;
     if (typeof url !== 'string' || !/^https?:\/\//.test(url)) return false;
-    const shown = await openTab(deps.runCli, { url, workspace: entry?.workspace ?? null });
+    const shown = await openTab(deps.runCli, { url, workspace: entry ? { id: entry.workspaceId, path: entry.workspace } : null });
     log(`${shown ? 'opened' : 'could not open'} ${url} in Orca`);
     return shown;
   }

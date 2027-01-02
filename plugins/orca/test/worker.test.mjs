@@ -179,6 +179,71 @@ describe('sessions', () => {
     await until(() => fake.sessions.size === 0);
   });
 
+  describe('an agent Orca calls working although its turn ended (a monitor, a command in the background)', () => {
+    const claude = { workspaces: [ws('w1', '/repo/one')], agents: { w1: [agent('claude', 's1', 't1', 'working')] }, settings: { agents: 'claude' } };
+    const event = (state, main, extra = {}) => ({ workspaceId: 'w1', paneKey: 'tab:leaf', terminalId: 't1', state, receivedAt: 1, sessionId: 's1', ...(main ? { mainAgent: { state: main, stateStartedAt: 1 } } : {}), ...extra });
+    const statuses = (fake) => fake.calls.filter((call) => call.method === 'session.status').map((call) => call.params.status);
+    /** Orca's command line, whose `worktree ps` has the agent in `t1` at `main`. */
+    const ps = (main, runs = []) => async (args) => (runs.push(args[1]), { ok: true, result: args[1] === 'ps' ? { worktrees: [{ agents: [{ address: 't1', state: 'working', ...(main ? { mainAgent: { state: main, stateStartedAt: 1 } } : {}) }] }] } : { tabs: [] } });
+
+    it('is idle once its own turn ended, and runs again with the next one', async () => {
+      const { fake, o, worker } = await setUp(claude);
+      await until(() => worker.entries().get('claude-code:s1')?.attached);
+      assert.equal(fake.sessions.get('claude-code:s1').status, 'running');
+      o.emit('agent.status.changed', event('working', 'done'));
+      await until(() => statuses(fake).length === 1);
+      // Reading the list again, which says only `working`, changes nothing.
+      await worker.sync();
+      o.emit('agent.status.changed', event('working', 'done'));
+      await pause(30);
+      assert.deepEqual(statuses(fake), ['idle']);
+      o.emit('agent.status.changed', event('working', 'working'));
+      await until(() => statuses(fake).length === 2);
+      o.emit('agent.status.changed', event('working', 'done'));
+      await until(() => statuses(fake).length === 3);
+      assert.deepEqual(statuses(fake), ['idle', 'running', 'idle']);
+    });
+
+    it('an Orca that does not say what the agent itself is at: as before', async () => {
+      const { fake, o, worker } = await setUp(claude);
+      await until(() => worker.entries().get('claude-code:s1')?.attached);
+      o.emit('agent.status.changed', event('working', null));
+      o.emit('agent.status.changed', event('done', null));
+      await until(() => statuses(fake).length === 1);
+      assert.deepEqual(statuses(fake), ['idle']);
+    });
+
+    it('whose turn ended before the plugin started: Orca is asked once, not with each read of the list', async () => {
+      const runs = [];
+      const { fake, worker } = await setUp(claude, { runCli: ps('done', runs) });
+      await until(() => statuses(fake).includes('idle') || fake.sessions.get('claude-code:s1')?.status === 'idle');
+      await worker.sync();
+      await worker.sync();
+      assert.deepEqual(runs, ['ps']);
+      const busy = await setUp(claude, { runCli: ps('working') });
+      await until(() => busy.worker.entries().get('claude-code:s1')?.attached);
+      await busy.worker.sync();
+      assert.deepEqual([statuses(busy.fake), busy.fake.sessions.get('claude-code:s1').status], [[], 'running']);
+    });
+
+    it('in a chat, which has no terminal, its session id says whose event it is', async () => {
+      const { fake, o, worker } = await setUp({ ...claude, agents: { w1: [agent('claude', 's1', null, 'working')] } });
+      await until(() => worker.entries().get('claude-code:s1')?.attached);
+      o.emit('agent.status.changed', event('working', 'done', { terminalId: undefined, paneKey: 'structured-agent-session-s1:0' }));
+      await until(() => statuses(fake).length === 1);
+      await pause(50);
+      assert.deepEqual(statuses(fake), ['idle']);
+    });
+  });
+
+  it('one of several workspaces on a folder is removed: the agents of the others stay', async () => {
+    const { o, worker } = await setUp({ workspaces: [ws('w1', '/repo/one'), ws('w1::workspace:b', '/repo/one'), ws('w3', '/repo/three')], agents: { w1: [agent('codex', 'a', 't1')], 'w1::workspace:b': [agent('codex', 'b', 't2')], w3: [agent('codex', 'c', 't3')] } });
+    await until(() => worker.entries().size === 3);
+    o.emit('workspace.removed', { workspaceId: 'w1::workspace:b', kind: 'folder', path: '/repo/one' });
+    o.emit('workspace.removed', { workspaceId: 'another name of w3', kind: 'worktree', path: '/repo/three' });
+    assert.deepEqual([...worker.entries().keys()], ['codex:a']);
+  });
+
   it('the agents setting picks the agents; otherAgents attaches the rest as orca, by pane key', async () => {
     const { fake, o, worker } = await setUp({
       workspaces: [ws('w1', '/repo/one')],
@@ -340,7 +405,7 @@ describe('pages and the panel', () => {
     assert.ok(fake.hellos.at(-1).caps.open, 'it shows pages');
     const answer = await fake.open({ session: 'thread-1', url: 'open-artifacts://artifact/a1', view_url: 'http://127.0.0.1:7777/a/a1' });
     assert.equal(answer.opened, true);
-    assert.deepEqual(runs.at(-1), ['tab', 'create', '--url', 'http://127.0.0.1:7777/a/a1', '--worktree', 'path:/repo/one', '--json', '--focus']);
+    assert.deepEqual(runs.at(-1), ['tab', 'create', '--url', 'http://127.0.0.1:7777/a/a1', '--worktree', 'id:w1', '--json', '--focus']);
   });
 
   it('host.open switches to a tab that shows the artifact already; openInOrca off leaves it to the daemon', async () => {
@@ -501,20 +566,32 @@ describe('an artifact opened from the library page', () => {
   it('opens in the workspace of the session that made it, and brings that to the front', async () => {
     const { runs, fronted, show } = await library({ change: { root: '/repo/one/.worktrees/two/deck', owner: { harness: 'codex', session: 'thread-1', workspace: '/repo/one' } } });
     assert.deepEqual(await show(), { opened: true, viewUrl });
-    assert.deepEqual(runs.at(-1), ['tab', 'create', '--url', viewUrl, '--worktree', 'path:/repo/one', '--json', '--focus']);
+    assert.deepEqual(runs.at(-1), ['tab', 'create', '--url', viewUrl, '--worktree', 'id:w1', '--json', '--focus']);
     assert.deepEqual(fronted(), ['w1']);
   });
 
   it('without that session, in the closest workspace around its session’s folder, else around its own; else the focused one', async () => {
     const gone = await library({ change: { root: '/repo/one/.worktrees/two/deck', owner: { harness: 'codex', session: 'gone', workspace: '/repo/one/app' } } });
     assert.equal((await gone.show()).opened, true);
-    assert.deepEqual([worktree(gone.runs), gone.fronted()], ['path:/repo/one', ['w1']]);
+    assert.deepEqual([worktree(gone.runs), gone.fronted()], ['id:w1', ['w1']]);
     const none = await library({ change: { root: '/repo/one/.worktrees/two/deck' } });
     await none.show();
-    assert.deepEqual([worktree(none.runs), none.fronted()], ['path:/repo/one/.worktrees/two', ['w2']]);
+    assert.deepEqual([worktree(none.runs), none.fronted()], ['id:w2', ['w2']]);
     const elsewhere = await library({ change: { root: '/repo/one-more/deck' }, context: { workspaceId: 'w1', branch: 'main', displayName: 'w1', terminals: [] } });
     await elsewhere.show();
-    assert.deepEqual([worktree(elsewhere.runs), elsewhere.fronted()], ['path:/repo/one', ['w1']]);
+    assert.deepEqual([worktree(elsewhere.runs), elsewhere.fronted()], ['id:w1', ['w1']]);
+  });
+
+  it('several workspaces on one folder: the page opens in the one its session is in, else the one in front', async () => {
+    const several = { workspaces: [ws('w1', '/repo/one'), ws('w1::workspace:b', '/repo/one')], agents: { 'w1::workspace:b': [agent('codex', 'thread-1', 't1')] } };
+    const session = await library({ ...several, context: { workspaceId: 'w1', branch: 'main', displayName: 'w1', terminals: [] }, change: { owner: { harness: 'codex', session: 'thread-1', workspace: '/repo/one' } } });
+    await session.show();
+    assert.deepEqual([worktree(session.runs), session.fronted()], ['id:w1::workspace:b', ['w1::workspace:b']]);
+    await session.o.request('oa.open', { id: 'a1', where: 'orca' });
+    assert.equal(worktree(session.runs), 'id:w1::workspace:b', 'from the panel too');
+    const front = await library({ ...several, context: { workspaceId: 'w1::workspace:b', branch: 'main', displayName: 'b', terminals: [] }, change: { root: '/repo/one/deck' } });
+    await front.show();
+    assert.deepEqual([worktree(front.runs), front.fronted()], ['id:w1::workspace:b', ['w1::workspace:b']]);
   });
 
   it('with no workspace on this computer to show it in, the address is answered for the system browser', async () => {

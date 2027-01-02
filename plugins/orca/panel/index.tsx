@@ -66,6 +66,12 @@ const ELSEWHERE: Record<Remote['kind'], string> = {
   wsl: 'runs in WSL',
 };
 
+/** Why the page did not open in Orca (`oa.open`), as the panel says it. */
+const NOT_OPENED: Record<string, string> = {
+  'no-cli': 'Orca’s command line was not found: use the system browser, or set its path in the plugin settings.',
+  'not-opened': 'Orca did not open the page: use the system browser.',
+};
+
 /** Why the agent was not asked (`oa.nudge`), as the panel says it. */
 const NOT_ASKED: Record<string, string> = {
   empty: 'it has read its messages',
@@ -142,7 +148,7 @@ const openInOrca = (artifact: Artifact) =>
       opened: boolean;
       reason?: string;
     };
-    if (!result.opened) set(note, { tone: 'danger', text: result.reason === 'no-cli' ? 'Orca’s command line was not found: use the system browser, or set its path in the plugin settings.' : `Could not open the page (${result.reason ?? 'unknown'}).` });
+    if (!result.opened) set(note, { tone: 'danger', text: NOT_OPENED[result.reason ?? ''] ?? `Could not open the page (${result.reason ?? 'unknown'}).` });
   });
 
 // The press is the user gesture that `shell.openExternal` needs: call it at once, with the address the list gave.

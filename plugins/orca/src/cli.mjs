@@ -85,6 +85,17 @@ export function parseEnvelope(text) {
   return null;
 }
 
+/**
+ * What each agent's own turn is at, by its terminal: `state` says `working` also for one whose turn ended while something
+ * it left running goes on, and `agents.list` does not tell the two apart. Empty when Orca does not say.
+ */
+export async function mainStates(run) {
+  const listed = await run(['worktree', 'ps', '--json', '--limit', '10000']);
+  const rows = listed.ok && Array.isArray(listed.result?.worktrees) ? listed.result.worktrees : [];
+  const agents = rows.flatMap((row) => (Array.isArray(row?.agents) ? row.agents : []));
+  return new Map(agents.flatMap((agent) => (typeof agent?.address === 'string' && typeof agent.mainAgent?.state === 'string' ? [[agent.address, agent.mainAgent.state]] : [])));
+}
+
 /** The artifact id in a Shell page address (`…/a/<id>…`), or `null`. */
 export function artifactIdOf(url) {
   try {
@@ -111,13 +122,37 @@ export function samePage(a, b) {
 const unknownFocus = (envelope) => !envelope.ok && /focus/i.test(String(envelope.error?.message ?? '')) && /unknown|not allowed|unexpected|invalid/i.test(String(envelope.error?.message ?? ''));
 
 /**
- * Shows `url` in Orca's browser, in the workspace at `workspace` when one is given: switches to a tab that shows the
- * same artifact already, else opens a new one. Answers whether it was shown. `exact`: a tab that shows the artifact goes
- * to `url` itself (it names a panel to open); otherwise it stays as the person left it.
+ * How the command line is told a workspace, the surest first: its id in `workspace.list`, named as Orca itself names it
+ * (an `identity:` id as it is, any other after `id:`), then its folder. One folder can have several workspaces, and Orca
+ * refuses `path:` for those.
+ */
+export function workspaceSelectors(workspace) {
+  const { id, path } = workspace ?? {};
+  return [...(id ? [id.startsWith('identity:') ? id : `id:${id}`] : []), ...(path ? [`path:${path}`] : [])];
+}
+
+/** A refusal that says the selector names no workspace, or several. */
+const unclearWorkspace = (envelope) => !envelope.ok && /^selector_/.test(String(envelope.error?.code ?? ''));
+
+/**
+ * Shows `url` in Orca's browser, in `workspace` (`{ id, path }`) when one is given: switches to a tab that shows the same
+ * artifact already, else opens a new one. Answers whether it was shown. `exact`: a tab that shows the artifact goes to
+ * `url` itself (it names a panel to open); otherwise it stays as the person left it.
  */
 export async function openTab(run, { url, workspace = null, exact = false }) {
-  const scope = workspace ? ['--worktree', `path:${workspace}`] : [];
+  const selectors = workspaceSelectors(workspace);
+  if (!selectors.length) return (await showTab(run, { url, exact, scope: [] })) === true;
+  for (const selector of selectors) {
+    const shown = await showTab(run, { url, exact, scope: ['--worktree', selector] });
+    if (shown !== null) return shown;
+  }
+  return false;
+}
+
+/** {@link openTab} with the workspace said one way; `null` when Orca cannot tell which one that is. */
+async function showTab(run, { url, exact, scope }) {
   const listed = await run(['tab', 'list', ...scope, '--json']);
+  if (unclearWorkspace(listed)) return null;
   const tabs = listed.ok && Array.isArray(listed.result?.tabs) ? listed.result.tabs : [];
   const open = tabs.find((tab) => typeof tab?.url === 'string' && typeof tab.browserPageId === 'string' && samePage(tab.url, url));
   if (open) {
@@ -131,5 +166,5 @@ export async function openTab(run, { url, workspace = null, exact = false }) {
   const create = ['tab', 'create', '--url', url, ...scope, '--json'];
   let created = await run([...create, '--focus']);
   if (unknownFocus(created)) created = await run(create);
-  return created.ok === true;
+  return unclearWorkspace(created) ? null : created.ok === true;
 }

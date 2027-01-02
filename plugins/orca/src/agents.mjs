@@ -73,9 +73,14 @@ export function isLocalWorkspace(row) {
   return workspaceHost(row) === 'local';
 }
 
-/** The session status the daemon knows: `running` while the agent works, `idle` otherwise. */
-export function sessionStatus(state) {
-  return state === 'working' ? 'running' : 'idle';
+/**
+ * The session status the daemon knows: `running` while the agent's own turn goes on, `idle` otherwise. Orca also calls an
+ * agent `working` whose turn ended while something it left running goes on (a monitor, a command in the background, a
+ * subagent); `main` is what the agent itself is at then (`agent.status.changed`'s `mainAgent`), when Orca said it. Claude
+ * Code's own plugin keeps such a monitor for the whole session.
+ */
+export function sessionStatus(state, main = null) {
+  return state === 'working' && main !== 'done' ? 'running' : 'idle';
 }
 
 /** The `wakeLine` setting when the person has not changed it: the daemon's own line (`orca.wakeLine`). */

@@ -101,11 +101,12 @@ const frameApi = ({ locale, theme, shell }) => `(() => {
 const tokenCss = (theme) => `:root{${Object.entries(TOKENS[theme]).map(([name, value]) => `--orca-${name}:${value}`).join(';')}}`;
 
 /** Orca: serves the plugin's page, passes its messages on to the worker, and has the worker's `orca` object. */
-async function startOrca({ cli, workspaces, context }) {
+async function startOrca({ cli, workspaces, agents, context }) {
   const handlers = {};
   const calls = [];
   const said = [];
   const logs = [];
+  const heard = {};
   const turnedAway = [];
   let host = orcaHost(handlers);
   const state = { locale: 'en', theme: 'light', shell: true, settings: { cliPath: cli }, context };
@@ -118,13 +119,13 @@ async function startOrca({ cli, workspaces, context }) {
         calls.push([method, params]);
         if (method === 'settings.get') return { settings: state.settings };
         if (method === 'workspace.list') return { workspaces };
-        if (method === 'agents.list') return { agents: [] };
+        if (method === 'agents.list') return { agents: agents[params.workspaceId] ?? [] };
         if (method === 'workspace.readContext') return state.context;
         if (method === 'workspace.open' || method === 'statusBar.update') return { ok: true };
         throw Object.assign(new Error(`unknown method ${method}`), { code: 'unknown_method' });
       },
     },
-    events: { on: () => nothing },
+    events: { on: (event, handler) => ((heard[event] = handler), nothing) },
     settings: { onDidChange: () => nothing },
     commands: { register: () => nothing },
     panels: { handle: (name, handler) => ((handlers[name] = handler), nothing), post() {} },
@@ -164,6 +165,7 @@ async function startOrca({ cli, workspaces, context }) {
     said,
     logs,
     turnedAway,
+    emit: (event, payload) => heard[event](payload),
     address: `http://127.0.0.1:${server.address().port}/${entry}?rev=1`,
     get host() {
       return host;
@@ -176,6 +178,9 @@ async function startOrca({ cli, workspaces, context }) {
     close: () => (server.closeAllConnections(), new Promise((done) => server.close(done))),
   };
 }
+
+/** The Claude Code session in the stand-in Orca. */
+const SESSION = '6b0f3c1e-0000-4000-8000-000000000001';
 
 describe("the library on Orca's left rail", { skip: skip() }, () => {
   const ctx = {};
@@ -283,11 +288,32 @@ describe("the library on Orca's left rail", { skip: skip() }, () => {
       await ctx.call('artifacts.thumbnail.pick', { id, picture });
     }
 
-    // Orca's command line: writes down what it is asked, and says it did it.
+    // Two workspaces on one folder, as Orca names them, and in the second a Claude Code that Orca calls working.
+    ctx.w1 = `27a07bc7-dc32-43ea-95f3-1070605da6e5::${repo}`;
+    ctx.w2 = `${ctx.w1}::workspace:dd93ad83-0000-4000-8000-000000000000`;
+    // Orca's command line: writes down what it is asked, and says it did it. A folder names neither of the two.
     const cli = path.join(tmp, 'orca');
     ctx.ran = path.join(tmp, 'ran.txt');
-    fs.writeFileSync(cli, `#!/bin/sh\nprintf '%s\\n' "$*" >> '${ctx.ran}'\nif [ "$2" = list ]; then echo '{"ok":true,"result":{"tabs":[]}}'; else echo '{"ok":true,"result":{"browserPageId":"page-1"}}'; fi\n`, { mode: 0o755 });
-    ctx.app = await startOrca({ cli, workspaces: [{ id: 'w1', kind: 'worktree', name: 'my-app', path: repo, branch: 'main', hostId: 'local' }], context: null });
+    fs.writeFileSync(
+      cli,
+      `#!/bin/sh
+printf '%s\\n' "$*" >> '${ctx.ran}'
+case "$*" in
+  *'--worktree path:'*) echo '{"ok":false,"error":{"code":"selector_ambiguous","message":"More than one Orca workspace matches"}}'; exit 1 ;;
+  'worktree ps '*) echo '{"ok":true,"result":{"worktrees":[]}}' ;;
+  'tab list '*) echo '{"ok":true,"result":{"tabs":[]}}' ;;
+  *) echo '{"ok":true,"result":{"browserPageId":"page-1"}}' ;;
+esac
+`,
+      { mode: 0o755 },
+    );
+    const workspace = { kind: 'worktree', path: repo, branch: 'main', hostId: 'local' };
+    ctx.app = await startOrca({
+      cli,
+      workspaces: [{ ...workspace, id: ctx.w1, name: 'my-app' }, { ...workspace, id: ctx.w2, name: 'docs' }],
+      agents: { [ctx.w2]: [{ terminalId: 'term_1', title: 'Claude Code', agent: 'claude', state: 'working', stateStartedAt: 0, sessionId: SESSION }] },
+      context: null,
+    });
     const plugin = await import(pathToFileURL(path.join(PLUGIN, 'dist', 'main.mjs')).href);
     await plugin.default(ctx.app.orca);
     ctx.deactivate = plugin.deactivate;
@@ -342,8 +368,8 @@ describe("the library on Orca's left rail", { skip: skip() }, () => {
     await page.press1(card('Field guide'));
     await until(() => ctx.app.calls.some(([method]) => method === 'workspace.open'), 'the workspace was not shown');
     const view = `http://127.0.0.1:${new URL(ctx.daemon.origin).port}/a/${ctx.ids['Field guide']}`;
-    assert.equal(ran().at(-1), `tab create --url ${view} --worktree path:${ctx.repo} --json --focus`);
-    assert.deepEqual(ctx.app.calls.filter(([method]) => method === 'workspace.open').map(([, params]) => params), [{ workspaceId: 'w1' }]);
+    assert.equal(ran().at(-1), `tab create --url ${view} --worktree id:${ctx.w1} --json --focus`);
+    assert.deepEqual(ctx.app.calls.filter(([method]) => method === 'workspace.open').map(([, params]) => params), [{ workspaceId: ctx.w1 }]);
     await page.seen(first('Field guide'));
     // Made outside every workspace, with none in front.
     const before = ran().length;
@@ -354,8 +380,31 @@ describe("the library on Orca's left rail", { skip: skip() }, () => {
     await done(page);
   });
 
+  it('an agent in the second workspace of a folder: its artifact opens there, and it is idle once its turn ended, whatever it left running', T, async () => {
+    const id = ctx.ids['Quarterly review'];
+    const owner = async () => (await ctx.call('artifact', undefined, { id })).owner;
+    await ctx.call('artifacts.assign', { id, session: `claude-code:${SESSION}` });
+    assert.equal((await owner()).status, 'running');
+    // As Orca says it for a Claude Code whose monitor goes on: working, the agent itself done.
+    const say = (main) => ctx.app.emit('agent.status.changed', { workspaceId: ctx.w2, paneKey: 'tab-1:leaf-1', terminalId: 'term_1', state: 'working', receivedAt: Date.now(), mainAgent: { state: main, stateStartedAt: Date.now() }, sessionId: SESSION });
+    say('done');
+    await until(async () => (await owner()).status === 'idle', 'the agent still runs');
+    say('working');
+    await until(async () => (await owner()).status === 'running', 'its next turn does not show');
+    say('done');
+    await until(async () => (await owner()).status === 'idle', 'the agent still runs after its second turn');
+
+    const page = await open();
+    fs.rmSync(ctx.ran, { force: true });
+    await page.press1(card('Quarterly review'));
+    await until(() => ctx.app.calls.some(([method]) => method === 'workspace.open'), 'the workspace was not shown');
+    assert.equal(ran().at(-1), `tab create --url http://127.0.0.1:${new URL(ctx.daemon.origin).port}/a/${id} --worktree id:${ctx.w2} --json --focus`);
+    assert.deepEqual(ctx.app.calls.filter(([method]) => method === 'workspace.open').map(([, params]) => params), [{ workspaceId: ctx.w2 }]);
+    await done(page);
+  });
+
   it('New makes the artifact and opens it; its name changes from the page, and a change made elsewhere shows up', T, async () => {
-    ctx.app.state.context = { workspaceId: 'w1', branch: 'main', displayName: 'my-app', terminals: [] };
+    ctx.app.state.context = { workspaceId: ctx.w1, branch: 'main', displayName: 'my-app', terminals: [] };
     const page = await open();
     const was = (await ctx.call('artifacts')).artifacts.length;
     fs.rmSync(ctx.ran, { force: true });

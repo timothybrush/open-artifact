@@ -65,9 +65,11 @@ name and command to `open-artifacts` (the old command works for as long as `@ope
   daemon's home page, Open Artifacts Desktop, DeepSeek Harness and Antigravity do: thumbnails, search, filters, folders,
   **New**, the templates and the settings. See [The library page](#the-library-page).
 - **Pages open in Orca.** When an agent opens an artifact, its page shows as a tab in Orca's browser, in that agent's
-  workspace; a tab already showing the same artifact comes to the front instead of a second one. Turn off
-  **Open pages in Orca** to use the system browser.
-- **Agent status.** The plugin reports when an Orca session is working or idle, including changes that occur as the session connects.
+  workspace, also when its folder has several; a tab already showing the same artifact comes to the front instead of a
+  second one. Turn off **Open pages in Orca** to use the system browser.
+- **Agent status.** The plugin reports when an Orca session is working or idle, including changes that occur as the
+  session connects. An agent whose turn ended is idle, also when Orca still shows it working for something it left
+  running (a command in the background, or the monitor of Claude Code's own Open Artifacts plugin).
 - **Comments while an agent is idle.** When you send comments from a page, they wait in the session's inbox, and the
   agent's own hooks hand them over on its next turn. When that agent is **done** (not working, not asking a question,
   not waiting for permission), one fixed line is typed into its terminal, or sent to its chat as a message, so the turn
@@ -97,8 +99,8 @@ It lists every artifact on this computer, whichever agent made it, in Orca's lan
 `orca plugin open openartifactsai.open-artifacts --panel library` opens it from a terminal.
 
 - **Opening an artifact** shows it as a tab in Orca's browser and brings its workspace to the front, in the page's
-  place. That is the workspace of the session it belongs to, else the closest one around the folder it was made in, else
-  the one you were in. With **Open pages in Orca** off, or when none of these is on this computer, it opens in the
+  place. That is the workspace of the session it belongs to, else the closest one around the folder it was made in (of
+  several on that folder, the one you were in), else the one you were in. With **Open pages in Orca** off, or when none of these is on this computer, it opens in the
   system browser.
 - **Starting.** When Open Artifacts is not running, the page starts it; if that fails, it says why, with **Try again**.
   If it stops later, the page gives it a few seconds to come back (an update restarts it), then offers **Start Open

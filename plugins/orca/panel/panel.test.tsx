@@ -57,6 +57,15 @@ test('opens a page in Orca, in the system browser, and asks an idle agent', asyn
   await view.unmount();
 });
 
+test('a page Orca did not open: says so, and what to use instead', async () => {
+  const host = mockHost({ requests: { 'oa.status': running, 'oa.list': { daemon: true, workspace: null, artifacts: [deck] }, 'oa.open': { opened: false, reason: 'not-opened' } } });
+  const view = await mount(panel, { host });
+  await view.press({ role: 'button', text: 'Open in Orca' });
+  assert.ok(view.find({ text: /Orca did not open the page: use the system browser/ }));
+  assert.deepEqual(view.errors, []);
+  await view.unmount();
+});
+
 test('says why an agent was not asked, and that an old Open Artifacts needs an update', async () => {
   const host = mockHost({
     requests: {
