@@ -1,5 +1,7 @@
 # Open Artifacts for Hermes Agent
 
+> This repository is updated automatically with each release. To report a bug or suggest a feature, [open an issue in the main Open Artifacts repository](https://github.com/openartifactsai/open-artifacts/issues/new/choose).
+
 [中文](README.zh-CN.md)
 
 Slide decks, design canvases, whiteboards, spreadsheets, data dashboards, docs, animated films and design systems as

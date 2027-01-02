@@ -1,5 +1,7 @@
 # Open Artifacts for Orca
 
+> 此仓库由发布流程自动同步。如需报告问题或提出建议，请到 [Open Artifacts 主仓库提交 Issue](https://github.com/openartifactsai/open-artifacts/issues/new/choose)。
+
 [English](README.md)
 
 Orca 在自己的终端里运行编码 agent（Claude Code、Codex、Cursor、Copilot、Antigravity 等）。这个插件把它们和

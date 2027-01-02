@@ -1,5 +1,7 @@
 # Open Artifacts skill
 
+> This repository is updated automatically with each release. To report a bug or suggest a feature, [open an issue in the main Open Artifacts repository](https://github.com/openartifactsai/open-artifacts/issues/new/choose).
+
 The `open-artifacts` skill, prebuilt, for any agent that reads skills: slide decks, design canvases, whiteboards,
 spreadsheets, data dashboards, docs, animated films and free HTML pages as folders of files that open in one local
 page where you view, edit and comment: `/open-artifacts slides …`, `design …`, `whiteboard …`, `sheets …`, `data …`,
@@ -7,7 +9,7 @@ page where you view, edit and comment: `/open-artifacts slides …`, `design …
 drives it from the command line. Needs Node.js 22.18+.
 
 The source is [openartifactsai/open-artifacts](https://github.com/openartifactsai/open-artifacts); this repository is written by its
-release workflow, one commit and one `vX.Y.Z` tag per release. Issues and changes go to the source repository.
+release workflow, one commit and one `vX.Y.Z` tag per release.
 
 ## Install
 

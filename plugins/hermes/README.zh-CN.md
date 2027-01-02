@@ -1,5 +1,7 @@
 # Open Artifacts for Hermes Agent
 
+> 此仓库由发布流程自动同步。如需报告问题或提出建议，请到 [Open Artifacts 主仓库提交 Issue](https://github.com/openartifactsai/open-artifacts/issues/new/choose)。
+
 [English](README.md)
 
 让 [Hermes Agent](https://github.com/NousResearch/hermes-agent) 做幻灯片、设计画布、白板、电子表格、数据看板、文档、动画短片和设计系统：每件作品是一个文件夹，在同一个本地页面里查看、编辑和评论。在任何 Hermes 对话里（命令行，或经 gateway 接入的聊天平台）直接提要求，或者输入 `/open-artifacts slides 为这个仓库做一份 6 页的路演稿`。

@@ -1,5 +1,7 @@
 # Open Artifacts for GitHub Copilot
 
+> This repository is updated automatically with each release. To report a bug or suggest a feature, [open an issue in the main Open Artifacts repository](https://github.com/openartifactsai/open-artifacts/issues/new/choose).
+
 The plugin works with Copilot CLI and VS Code agent mode. The [GitHub Copilot desktop app](#github-copilot-desktop-app)
 can also show previews in chat. Use `/open-artifacts slides …`, `design …`, `design-system …`, `whiteboard …`,
 `sheets …`, `data …`, `docs …`, `motion …` or `page …`. Each artifact lives in a folder on disk and opens in a

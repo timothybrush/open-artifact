@@ -1,5 +1,7 @@
 # Open Artifacts for WorkBuddy
 
+> 此仓库由发布流程自动同步。如需报告问题或提出建议，请到 [Open Artifacts 主仓库提交 Issue](https://github.com/openartifactsai/open-artifacts/issues/new/choose)。
+
 [English](README.md)
 
 给 WorkBuddy 用：WorkBuddy 是腾讯的桌面 AI 办公助手，底下跑的是它的 CodeBuddy Code agent 命令行。幻灯片、设计画布、白板、电子表格、数据看板、文档、动画短片和设计系统，每件作品是一个文件夹，在同一个本地页面里查看、编辑和评论：`/open-artifacts slides …`、`design …`、`whiteboard …`、`sheets …`、`data …`、`docs …`、`motion …` 或 `page …`。需要 Node.js 22.18+。

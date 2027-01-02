@@ -1,5 +1,7 @@
 # Open Artifacts for Orca
 
+> This repository is updated automatically with each release. To report a bug or suggest a feature, [open an issue in the main Open Artifacts repository](https://github.com/openartifactsai/open-artifacts/issues/new/choose).
+
 [中文](README.zh-CN.md)
 
 Orca runs coding agents (Claude Code, Codex, Cursor, Copilot, Antigravity and more) in its terminals. This plugin
